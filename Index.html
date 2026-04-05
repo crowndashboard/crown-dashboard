@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>PHILALUX Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers/dist/ethers.min.js"></script>
+
+<style>
+body {
+  font-family: Inter, sans-serif;
+  background:#0b0b3b;
+  color:#ffd700;
+  padding:16px;
+}
+header {
+  padding:16px;
+  background:#1a1a4b;
+  border-bottom:2px solid #ffd700;
+  display:flex;
+  justify-content:space-between;
+}
+main {
+  display:grid;
+  grid-template-columns:1fr 320px;
+  gap:16px;
+  margin-top:16px;
+}
+section, aside {
+  background:#1a1a4b;
+  padding:12px;
+  border-radius:12px;
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+}
+td {
+  padding:8px;
+  border-bottom:1px dashed #ffd700;
+}
+.button {
+  padding:8px 12px;
+  background:#ffd700;
+  color:#0b0b3b;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+  font-weight:bold;
+  margin-top:6px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>👑 PHILALUX Dashboard</h2>
+  <button class="button" onclick="connectWallet()">🔗 Connect</button>
+</header>
+
+<main>
+
+<section>
+  <h3>💰 Balances</h3>
+  <table>
+    <tr><td>Wallet</td><td id="wallet">Not Connected</td></tr>
+    <tr><td>ETH</td><td id="eth">0</td></tr>
+    <tr><td>PHILALUX</td><td id="phil">0</td></tr>
+  </table>
+</section>
+
+<aside>
+  <h3>⚡ Actions</h3>
+  <button class="button" onclick="refresh()">🔄 Refresh</button>
+  <button class="button" onclick="addToken()">➕ Add Token</button>
+  <div id="log" style="margin-top:10px;font-size:12px;"></div>
+</aside>
+
+</main>
+
+<script>
+let provider;
+let signer;
+
+const PHILALUX_ADDRESS = "0xD7ACd2a9FD159E69Bb102A1ca21C9a3e3A5F771B";
+
+const ERC20_ABI = [
+  "function balanceOf(address) view returns (uint256)",
+  "function decimals() view returns (uint8)",
+  "function symbol() view returns (string)"
+];
+
+let contract;
+
+async function connectWallet(){
+  if(!window.ethereum){
+    alert("Open inside MetaMask browser");
+    return;
+  }
+
+  provider = new ethers.providers.Web3Provider(window.ethereum);
+  await provider.send("eth_requestAccounts",[]);
+  signer = provider.getSigner();
+
+  const address = await signer.getAddress();
+  document.getElementById("wallet").innerText = address;
+
+  contract = new ethers.Contract(PHILALUX_ADDRESS, ERC20_ABI, provider);
+
+  log("Wallet connected");
+
+  const network = await provider.getNetwork();
+  log("Network: " + network.name);
+
+  refresh();
+}
+
+async function refresh(){
+  try {
+    if(!signer) return;
+
+    const address = await signer.getAddress();
+
+    document.getElementById("phil").innerText = "…";
+    document.getElementById("eth").innerText = "…";
+
+    const ethBal = await provider.getBalance(address);
+    document.getElementById("eth").innerText =
+      parseFloat(ethers.utils.formatEther(ethBal)).toFixed(4);
+
+    const raw = await contract.balanceOf(address);
+    const dec = await contract.decimals();
+
+    document.getElementById("phil").innerText =
+      parseFloat(ethers.utils.formatUnits(raw, dec)).toFixed(2);
+
+    log("Balances updated");
+
+  } catch(e){
+    log("Error loading balances");
+    console.error(e);
+  }
+}
+
+async function addToken(){
+  try {
+    await window.ethereum.request({
+      method: 'wallet_watchAsset',
+      params: {
+        type: 'ERC20',
+        options: {
+          address: PHILALUX_ADDRESS,
+          symbol: 'PHLX',
+          decimals: 18
+        }
+      }
+    });
+
+    log("Token added to MetaMask");
+
+  } catch(e){
+    log("Failed to add token");
+    console.error(e);
+  }
+}
+
+function log(msg){
+  const div = document.createElement("div");
+  div.innerText = "• " + msg;
+  document.getElementById("log").prepend(div);
+}
+
+// Optional auto-refresh every 10 seconds
+setInterval(() => {
+  if (signer) refresh();
+}, 10000);
+
+</script>
+
+</body>
+</html>
